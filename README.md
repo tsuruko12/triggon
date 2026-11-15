@@ -6,6 +6,8 @@
 ![Package Size](https://img.shields.io/badge/size-35kB-lightgrey)
 [![Downloads](https://pepy.tech/badge/triggon)](https://pepy.tech/project/triggon)
 
+English | [日本語](README.jp.md)
+
 ## Overview
 
 Triggon is a Python library for reducing repetitive conditional logic and boilerplate around temporary state changes. It lets you switch values by label, run deferred calls, restore temporary updates, and exit early with a custom return value. The goal is to make branching logic easier to write, reuse, and manage from one place.
