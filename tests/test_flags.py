@@ -298,9 +298,13 @@ def test_cond_rejects_invalid_expressions(action, expr, match):
     [
         lambda tg: tg.set_trigger(1),
         lambda tg: tg.set_trigger("A", indices="bad"),
+        lambda tg: tg.set_trigger("A", indices=True),
+        lambda tg: tg.set_trigger("A", indices=(0, True)),
         lambda tg: tg.set_trigger("A", all="yes"),
         lambda tg: tg.set_trigger("A", cond=1),
         lambda tg: tg.set_trigger("A", after="soon"),
+        lambda tg: tg.set_trigger("A", after=True),
+        lambda tg: tg.set_trigger("A", after=False),
         lambda tg: tg.set_trigger("A", reschedule="yes"),
     ],
 )
@@ -319,6 +323,7 @@ def test_set_trigger_rejects_invalid_arg_types(call):
         lambda tg: tg.revert("A", disable="yes"),
         lambda tg: tg.revert("A", cond=1),
         lambda tg: tg.revert("A", after="soon"),
+        lambda tg: tg.revert("A", after=True),
         lambda tg: tg.revert("A", reschedule="yes"),
     ],
 )
@@ -370,3 +375,29 @@ def test_revert_rejects_negative_after():
 
     with pytest.raises(InvalidArgumentError, match="must be non-negative"):
         tg.revert("A", after=-0.1)
+
+
+@pytest.mark.parametrize("after", [float("nan"), float("inf"), float("-inf")])
+def test_set_trigger_rejects_non_finite_after(after):
+    tg = Triggon.from_label("A", new_values=(10, 20))
+
+    with pytest.raises(InvalidArgumentError, match="finite"):
+        tg.set_trigger("A", after=after)
+
+    assert tg.is_triggered("A") is False
+    # a rejected delay must not leave the label waiting forever
+    tg.set_trigger("A", indices=1)
+    assert tg.is_triggered("A") is True
+
+
+@pytest.mark.parametrize("after", [float("nan"), float("inf")])
+def test_revert_rejects_non_finite_after(after):
+    tg = Triggon.from_label("A", new_values=10)
+    tg.set_trigger("A")
+
+    with pytest.raises(InvalidArgumentError, match="finite"):
+        tg.revert("A", after=after)
+
+    assert tg.is_triggered("A") is True
+    tg.revert("A")
+    assert tg.is_triggered("A") is False
