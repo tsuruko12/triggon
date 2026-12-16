@@ -211,6 +211,12 @@ class LabelFlagController:
                         disable=toggle_act.disable,
                     )
 
+                if not toggled and not toggle_act.set_true:
+                    # the label was already inactive, so its targets were never
+                    # switched by it; restoring original values here would
+                    # discard changes made after registration
+                    continue
+
                 self.update_values(
                     label,
                     i,
