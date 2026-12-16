@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from threading import Lock, Timer
 from typing import TYPE_CHECKING, Any
@@ -108,6 +108,38 @@ class LabelFlagController:
 
             timer.start()
 
+    def cancel_pending(self, labels: Sequence[str]) -> None:
+        """Cancel pending delayed updates without changing label state."""
+
+        cancelled_timers: list[tuple[Timer, tuple[str, ...]]] = []
+
+        with self._lock:
+            for label in labels:
+                for delay_key in (TRIGGER, REVERT):
+                    delay_state = self._label_delay_state[label][delay_key]
+                    if not delay_state.is_delay:
+                        continue
+
+                    # invalidate the scheduled callback
+                    delay_state.cur_timer_id += 1
+                    delay_state.is_delay = False
+                    timer = delay_state.timer
+                    timer_labels = delay_state.labels
+                    delay_state.timer = None
+                    delay_state.labels = None
+
+                    if timer is not None and timer_labels:
+                        cancelled_timers.append((timer, timer_labels))
+
+            for timer, timer_labels in cancelled_timers:
+                still_pending = any(
+                    self._label_delay_state[label][delay_key].timer is timer
+                    for label in timer_labels
+                    for delay_key in (TRIGGER, REVERT)
+                )
+                if not still_pending:
+                    timer.cancel()
+
     def _prepare_delay(
         self,
         label_to_idx: TriggerMap | RevertMap,
@@ -185,13 +217,15 @@ class LabelFlagController:
                     if self._label_is_perm_disabled[label]:
                         continue
 
-                    if delay_state.is_delay:
-                        if label_to_timer_id is not None:
-                            if label_to_timer_id[label] != delay_state.cur_timer_id:
-                                # skip stale timer callbacks
-                                continue
-                        else:
+                    if label_to_timer_id is not None:
+                        if (
+                            not delay_state.is_delay
+                            or label_to_timer_id[label] != delay_state.cur_timer_id
+                        ):
+                            # skip callbacks of cancelled or replaced timers
                             continue
+                    elif delay_state.is_delay:
+                        continue
 
                     triggered = self._label_is_active[label]
                     if toggle_act.set_true and not triggered:

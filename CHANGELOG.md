@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ______________________________________________________________________
 
+### [Unreleased]
+
+#### Added
+
+- Added `cancel()` to cancel pending delayed `set_trigger()` and `revert()` operations without changing label state
+
+#### Fixed
+
+- Fixed `revert()` on an already inactive label restoring registered targets to their registration-time values
+- Fixed `after` validation to reject non-finite delays (`NaN`, `inf`) and booleans; a non-finite delay could leave the label marked as pending forever
+- Fixed booleans being accepted as indices in `indices`, `register_ref()`, and `register_refs()`
+- Fixed delayed update timers being non-daemon threads that kept the interpreter alive until they fired
+- Fixed `capture_return()` sharing its return-value stack between threads
+
 ### [2.0.2] - 2026-09-08
 
 #### Fixed

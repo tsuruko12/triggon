@@ -757,6 +757,48 @@ class Triggon(_Core, _Internal):
             disable=disable,
         )
 
+    def cancel(
+        self,
+        labels: LabelArg | None = None,
+        /,
+        *,
+        all: bool = False,
+    ) -> None:
+        """Cancel scheduled activations and deactivations.
+
+        Cancels delays scheduled with `set_trigger(..., after=...)` or
+        `revert(..., after=...)` without changing the current active state of
+        the labels. A delayed update that has already run is not undone.
+        Labels without a pending delayed update are left as they are.
+
+        Args:
+            labels (str | Sequence[str] | None):
+                The labels whose pending delayed updates should be cancelled.
+                Ignored when `all` is True. Labels must not start with `*`.
+            all (bool, optional):
+                If True, cancel pending delayed updates for all registered
+                labels.
+
+        Raises:
+            InvalidArgumentError:
+                If no labels are specified when `all` is False, or if any
+                argument is invalid, including when a label starts with `*`.
+            UnregisteredLabelError:
+                If any given label is not registered.
+        """
+
+        if not all:
+            if labels is None:
+                raise InvalidArgumentError("no labels specified")
+
+            check_str_sequence(arg_name="labels", args=labels)
+            labels_iter, _ = self.resolve_labels_and_idxs(labels, idxs=None, allow_symbol=False)
+        else:
+            labels_iter = tuple(self._new_values.keys())
+
+        check_bool(arg_name="all", arg=all)
+        self.cancel_pending(labels_iter)
+
     @staticmethod
     @contextmanager
     def rollback(targets: NameArg | None = None) -> Generator[None]:
