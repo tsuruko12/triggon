@@ -201,3 +201,30 @@ def test_rejects_symbol_labels():
     with tg.capture_return():
         with pytest.raises(InvalidArgumentError):
             tg.trigger_return("*A", value=10)
+
+
+def test_capture_return_is_thread_local():
+    import threading
+
+    tg = Triggon.from_label("A", new_values=1)
+    tg.set_trigger("A")
+    errors = []
+
+    def worker():
+        try:
+            tg.trigger_return("A", value=10)
+        except BaseException as exc:  # noqa: BLE001 - asserted below
+            errors.append(exc)
+
+    with tg.capture_return() as result:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join()
+
+        assert result.triggered is False
+        tg.trigger_return("A", value=20)
+
+    assert len(errors) == 1
+    assert isinstance(errors[0], InactiveCaptureError)
+    assert result.triggered is True
+    assert result.value == 20

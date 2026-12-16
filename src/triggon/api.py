@@ -72,7 +72,7 @@ class Triggon(_Core, _Internal):
     _label_refs: dict[str, RefsByKind]
     _id_meta: dict[int, RefMeta]
     _latest_id: int
-    _return_val_stack: list[Any]
+    _capture_local: threading.local
     _lock: threading.Lock
 
     def __init__(
@@ -143,7 +143,7 @@ class Triggon(_Core, _Internal):
         self._label_refs = {}
         self._id_meta = {}
         self._latest_id = 1
-        self._return_val_stack = []
+        self._capture_local = threading.local()
         self._lock = threading.Lock()
 
         self._normalize_label_values(labels, new_values)
@@ -816,8 +816,9 @@ class Triggon(_Core, _Internal):
             EarlyReturnResult: The result object for the captured return.
         """
 
+        stack = self._return_value_stack()
         # Initialize the default return value to None
-        self._return_val_stack.append(None)
+        stack.append(None)
         result = EarlyReturnResult()
 
         try:
@@ -825,13 +826,22 @@ class Triggon(_Core, _Internal):
         except _EarlyReturn:
             result.triggered = True
 
-            value = self._return_val_stack[-1]
+            value = stack[-1]
             if value is not None and hasattr(value, TRIGFUNC_ATTR):
                 result.value = value._run()
             else:
                 result.value = value
         finally:
-            self._return_val_stack.pop()
+            stack.pop()
+
+    def _return_value_stack(self) -> list[Any]:
+        """Return the capture_return() value stack of the current thread."""
+
+        stack = getattr(self._capture_local, "stack", None)
+        if stack is None:
+            stack = []
+            self._capture_local.stack = stack
+        return stack
 
     def trigger_return(
         self,
@@ -864,7 +874,8 @@ class Triggon(_Core, _Internal):
                 If any given label is not registered.
         """
 
-        if not self._return_val_stack:
+        stack = self._return_value_stack()
+        if not stack:
             raise InactiveCaptureError()
 
         check_str_sequence("labels", labels)
@@ -881,7 +892,7 @@ class Triggon(_Core, _Internal):
         if target_label is None:
             return
 
-        self._return_val_stack[-1] = value
+        stack[-1] = value
 
         if self.debug[LOG_VERBOSITY] != 0:
             frame = get_target_frame()
