@@ -29,7 +29,7 @@ Triggon is a Python library for reducing repetitive conditional logic and boiler
 - Switch multiple values and update registered variables or attributes at once, without writing `if` statements
 - Execute deferred functions and methods through `TrigFunc`
 - Exit early with a custom return value inside a context manager
-- Schedule trigger and revert operations with conditions or delays
+- Schedule trigger and revert operations with conditions or delays, and cancel them before they run
 - Roll back temporary changes with a context manager
 
 ## Installation
@@ -389,6 +389,32 @@ print(get_status())
 tg.revert("status", disable=True)
 print(get_status())
 # inactive
+```
+
+#### `cancel()`
+
+Cancel delayed activations and deactivations scheduled with `set_trigger(..., after=...)` or `revert(..., after=...)` without changing the current state of the labels.
+
+```python
+cancel(labels=None, /, *, all=False) -> None
+```
+
+`labels` accepts a single label or a sequence of labels.
+
+Keyword arguments:
+
+- `all`: cancel pending delayed updates for all registered labels
+
+Note: A delayed update that has already run is not undone. Labels without a pending delayed update are left as they are.
+
+```python
+from triggon import Triggon
+
+tg = Triggon.from_label("status", new_values="active")
+
+tg.set_trigger("status", after=10)
+tg.cancel("status")
+# "status" stays inactive and the scheduled activation never runs
 ```
 
 #### `capture_return()` and `trigger_return()`

@@ -29,7 +29,7 @@ Triggon は、繰り返しがちな条件分岐や一時的な状態変更の定
 - `if` 文を書かずに、複数の値を一度に切り替え、登録した変数や属性もまとめて更新できます。
 - `TrigFunc` によって遅延された関数やメソッドを実行できます。
 - コンテキストマネージャ内で、設定した戻り値を指定して早期リターンできます。
-- 条件や遅延を指定して、trigger / revert 操作をスケジュールできます。
+- 条件や遅延を指定して、trigger / revert 操作をスケジュールでき、実行前に取り消すこともできます。
 - コンテキストマネージャを使って、一時的な変更を元に戻せます。
 
 ## インストール
@@ -386,6 +386,32 @@ print(get_status())
 tg.revert("status", disable=True)
 print(get_status())
 # inactive
+```
+
+#### `cancel()`
+
+`set_trigger(..., after=...)` や `revert(..., after=...)` で予約した遅延の有効化・無効化を取り消します。ラベルの現在の状態は変更しません。
+
+```python
+cancel(labels=None, /, *, all=False) -> None
+```
+
+`labels` は、1つのラベル、またはラベルのシーケンスを受け取ります。
+
+キーワード引数:
+
+- `all`: 登録済みの全ラベルについて、予約済みの遅延更新を取り消します
+
+補足: すでに実行された遅延更新は元に戻りません。予約された遅延更新がないラベルはそのまま維持されます。
+
+```python
+from triggon import Triggon
+
+tg = Triggon.from_label("status", new_values="active")
+
+tg.set_trigger("status", after=10)
+tg.cancel("status")
+# "status" は非アクティブのままで、予約された有効化は実行されません
 ```
 
 #### `capture_return()` / `trigger_return()`

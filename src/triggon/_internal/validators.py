@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -70,7 +71,7 @@ def check_items(arg_name: str, arg: Any) -> None:
             for key_2, val_2 in val.items():
                 if not isinstance(key_2, str):
                     _raise_type_error(arg_name, type_msg="str", key=key_2)
-                if not isinstance(val_2, int):
+                if isinstance(val_2, bool) or not isinstance(val_2, int):
                     _raise_type_error(arg_name, type_msg="int", actual_value=val_2, key=key_2)
                 _ensure_non_negative(val_2, arg_name="index")
 
@@ -78,6 +79,8 @@ def check_items(arg_name: str, arg: Any) -> None:
 def check_idxs(idxs: Any, allow_multi=True) -> None:
     if idxs is None:
         return
+    if isinstance(idxs, bool):
+        _raise_type_error(arg_name="index", type_msg="int", actual_value=idxs)
     if isinstance(idxs, int):
         _ensure_non_negative(idxs, "index")
         return
@@ -91,14 +94,16 @@ def check_idxs(idxs: Any, allow_multi=True) -> None:
         _raise_value_error(arg_name="indices")
 
     for i, idx in enumerate(idxs):
-        if not isinstance(idx, int):
+        if isinstance(idx, bool) or not isinstance(idx, int):
             _raise_type_error(arg_name="indices", type_msg="int", actual_value=idx, idx=i)
         _ensure_non_negative(idx, "index")
 
 
 def check_after(after: Any) -> None:
-    if not isinstance(after, (int, float)):
+    if isinstance(after, bool) or not isinstance(after, (int, float)):
         _raise_type_error(arg_name="after", type_msg="int or float", actual_value=after)
+    if not math.isfinite(after):
+        raise InvalidArgumentError("'after' must be a finite number")
     _ensure_non_negative(after, "after")
 
 

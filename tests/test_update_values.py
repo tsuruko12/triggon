@@ -680,6 +680,14 @@ def test_switch_lit_rejects_invalid_arg_types(call):
         call(tg)
 
 
+def test_switch_lit_rejects_bool_index():
+    tg = Triggon.from_label("A", new_values=(10, 20))
+    tg.set_trigger("A")
+
+    with pytest.raises(TypeError, match="index"):
+        tg.switch_lit("A", original_val=0, indices=True)
+
+
 def test_switch_lit_rejects_negative_idxs():
     tg = Triggon.from_label("A", new_values=(10, 20))
 
@@ -715,6 +723,20 @@ def test_register_ref_rejects_invalid_arg_types(call):
 
     with pytest.raises(TypeError):
         call(tg)
+
+
+def test_register_ref_rejects_bool_index():
+    tg = Triggon.from_label("A", new_values=(10, 20))
+
+    with pytest.raises(TypeError, match="index"):
+        tg.register_ref("A", name="registered_value", index=True)
+
+
+def test_register_refs_rejects_bool_index():
+    tg = Triggon.from_label("A", new_values=(10, 20))
+
+    with pytest.raises(TypeError, match="int"):
+        tg.register_refs({"A": {"registered_value": True}})
 
 
 def test_register_ref_rejects_negative_idx():
@@ -767,3 +789,36 @@ def test_register_refs_raise_for_out_of_range_idx():
 
     with pytest.raises(IndexError, match=r"index 5 is out of range for label 'A'"):
         tg.register_refs({"A": {"registered_a": 5}})
+
+
+def test_revert_of_inactive_label_keeps_target_value():
+    tg = Triggon.from_label("A", new_values=10)
+    global registered_value
+    registered_value = 0
+
+    tg.register_ref("A", name="registered_value")
+
+    registered_value = 5
+    tg.revert("A")
+
+    assert registered_value == 5
+
+
+def test_revert_of_inactive_label_restores_only_after_real_deactivation(wait_until):
+    tg = Triggon.from_label("A", new_values=10)
+    global registered_value
+    registered_value = 0
+
+    tg.register_ref("A", name="registered_value")
+
+    tg.set_trigger("A")
+    assert registered_value == 10
+
+    tg.revert("A")
+    assert registered_value == 0
+
+    registered_value = 5
+    tg.revert("A", after=0.01)
+    wait_until(lambda: tg._label_delay_state["A"][REVERT].is_delay is False)
+
+    assert registered_value == 5

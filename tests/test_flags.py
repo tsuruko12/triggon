@@ -9,6 +9,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from triggon import InvalidArgumentError, Triggon
+from triggon.errors.public import UnregisteredLabelError
 
 
 def test_is_triggered_reports_active_labels():
@@ -298,9 +299,13 @@ def test_cond_rejects_invalid_expressions(action, expr, match):
     [
         lambda tg: tg.set_trigger(1),
         lambda tg: tg.set_trigger("A", indices="bad"),
+        lambda tg: tg.set_trigger("A", indices=True),
+        lambda tg: tg.set_trigger("A", indices=(0, True)),
         lambda tg: tg.set_trigger("A", all="yes"),
         lambda tg: tg.set_trigger("A", cond=1),
         lambda tg: tg.set_trigger("A", after="soon"),
+        lambda tg: tg.set_trigger("A", after=True),
+        lambda tg: tg.set_trigger("A", after=False),
         lambda tg: tg.set_trigger("A", reschedule="yes"),
     ],
 )
@@ -319,6 +324,7 @@ def test_set_trigger_rejects_invalid_arg_types(call):
         lambda tg: tg.revert("A", disable="yes"),
         lambda tg: tg.revert("A", cond=1),
         lambda tg: tg.revert("A", after="soon"),
+        lambda tg: tg.revert("A", after=True),
         lambda tg: tg.revert("A", reschedule="yes"),
     ],
 )
@@ -370,3 +376,150 @@ def test_revert_rejects_negative_after():
 
     with pytest.raises(InvalidArgumentError, match="must be non-negative"):
         tg.revert("A", after=-0.1)
+
+
+@pytest.mark.parametrize("after", [float("nan"), float("inf"), float("-inf")])
+def test_set_trigger_rejects_non_finite_after(after):
+    tg = Triggon.from_label("A", new_values=(10, 20))
+
+    with pytest.raises(InvalidArgumentError, match="finite"):
+        tg.set_trigger("A", after=after)
+
+    assert tg.is_triggered("A") is False
+    # a rejected delay must not leave the label waiting forever
+    tg.set_trigger("A", indices=1)
+    assert tg.is_triggered("A") is True
+
+
+@pytest.mark.parametrize("after", [float("nan"), float("inf")])
+def test_revert_rejects_non_finite_after(after):
+    tg = Triggon.from_label("A", new_values=10)
+    tg.set_trigger("A")
+
+    with pytest.raises(InvalidArgumentError, match="finite"):
+        tg.revert("A", after=after)
+
+    assert tg.is_triggered("A") is True
+    tg.revert("A")
+    assert tg.is_triggered("A") is False
+
+
+def test_delayed_timer_is_a_daemon_thread():
+    tg = Triggon.from_label("A", new_values=10)
+
+    tg.set_trigger("A", after=5)
+    timer = tg._label_delay_state["A"]["trigger"].timer
+
+    assert timer is not None
+    try:
+        assert timer.daemon is True
+    finally:
+        timer.cancel()
+
+
+def test_cancel_prevents_delayed_trigger(wait_until):
+    tg = Triggon.from_label("A", new_values=(10, 20))
+
+    class Holder:
+        value = 0
+
+    holder = Holder()
+    tg.register_ref("A", name="holder.value")
+
+    tg.set_trigger("A", indices=1, after=0.03)
+    tg.cancel("A")
+    sleep(0.1)
+
+    assert tg.is_triggered("A") is False
+    assert holder.value == 0
+    assert tg._label_delay_state["A"]["trigger"].is_delay is False
+
+    tg.set_trigger("A", indices=1, after=0.01)
+    wait_until(lambda: tg.is_triggered("A") is True)
+    assert holder.value == 20
+
+
+def test_cancel_prevents_delayed_revert(wait_until):
+    tg = Triggon.from_label("A", new_values=10)
+    tg.set_trigger("A")
+
+    tg.revert("A", after=0.03)
+    tg.cancel("A")
+    sleep(0.1)
+
+    assert tg.is_triggered("A") is True
+    assert tg._label_delay_state["A"]["revert"].is_delay is False
+
+    tg.revert("A", after=0.01)
+    wait_until(lambda: tg.is_triggered("A") is False)
+
+
+def test_cancel_only_named_label_of_shared_timer(wait_until):
+    tg = Triggon.from_labels({"A": 10, "B": 20})
+
+    tg.set_trigger(("A", "B"), after=0.03)
+    tg.cancel("A")
+    wait_until(lambda: tg.is_triggered("B") is True)
+
+    assert tg.is_triggered("A") is False
+    assert tg._label_delay_state["A"]["trigger"].is_delay is False
+
+
+def test_cancel_all_clears_every_pending_update():
+    tg = Triggon.from_labels({"A": 10, "B": 20})
+    tg.set_trigger("B")
+
+    tg.set_trigger("A", after=0.03)
+    tg.revert("B", after=0.03)
+    tg.cancel(all=True)
+    sleep(0.1)
+
+    assert tg.is_triggered("A") is False
+    assert tg.is_triggered("B") is True
+
+
+def test_cancel_without_pending_update_keeps_state():
+    tg = Triggon.from_labels({"A": 10, "B": 20})
+    tg.set_trigger("A")
+
+    tg.cancel("A")
+    tg.cancel("B")
+
+    assert tg.is_triggered("A") is True
+    assert tg.is_triggered("B") is False
+
+
+def test_cancel_requires_labels_or_all():
+    tg = Triggon.from_label("A", new_values=1)
+
+    with pytest.raises(InvalidArgumentError, match="no labels specified"):
+        tg.cancel()
+
+
+@pytest.mark.parametrize(
+    "call, exc",
+    [
+        (lambda tg: tg.cancel(1), TypeError),
+        (lambda tg: tg.cancel(all="yes"), TypeError),
+        (lambda tg: tg.cancel("*A"), InvalidArgumentError),
+        (lambda tg: tg.cancel("X"), UnregisteredLabelError),
+    ],
+)
+def test_cancel_rejects_invalid_arguments(call, exc):
+    tg = Triggon.from_label("A", new_values=1)
+
+    with pytest.raises(exc):
+        call(tg)
+
+
+def test_cancel_then_new_delay_of_same_label_ignores_old_timer(wait_until):
+    tg = Triggon.from_labels({"A": 10, "B": 20})
+
+    tg.set_trigger(("A", "B"), after=0.05)
+    tg.cancel("A")
+    tg.set_trigger("A", after=0.25)
+
+    wait_until(lambda: tg.is_triggered("B") is True)
+    assert tg.is_triggered("A") is False
+
+    wait_until(lambda: tg.is_triggered("A") is True)
