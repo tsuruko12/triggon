@@ -401,3 +401,16 @@ def test_revert_rejects_non_finite_after(after):
     assert tg.is_triggered("A") is True
     tg.revert("A")
     assert tg.is_triggered("A") is False
+
+
+def test_delayed_timer_is_a_daemon_thread():
+    tg = Triggon.from_label("A", new_values=10)
+
+    tg.set_trigger("A", after=5)
+    timer = tg._label_delay_state["A"]["trigger"].timer
+
+    assert timer is not None
+    try:
+        assert timer.daemon is True
+    finally:
+        timer.cancel()

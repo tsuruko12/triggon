@@ -97,6 +97,8 @@ class LabelFlagController:
                 args=(label_to_idx, toggle_act),
                 kwargs={"label_to_timer_id": label_to_timer_id},
             )
+            # a pending delayed update must not keep the process alive
+            timer.daemon = True
             target_labels = tuple(label_to_idx.keys())
             for label in label_to_idx:
                 delay_state = self._label_delay_state[label][delay_key]
